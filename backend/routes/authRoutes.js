@@ -22,17 +22,29 @@ const loginLimiter = rateLimit({
   },
 });
 
-router.post("/signup", (req, res) => {
+const signupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const createToken = (user) =>
+  jwt.sign({ _id: user._id, type: user.type }, authKeys.jwtSecretKey, authKeys.jwtOptions);
+
+router.post("/signup", signupLimiter, async (req, res) => {
   const data = req.body;
+  if (!data || !["recruiter", "applicant"].includes(data.type) || typeof data.password !== "string" || data.password.length < 12 || typeof data.name !== "string" || !data.name.trim()) {
+    return res.status(400).json({ message: "Provide a name, a role, and a password of at least 12 characters" });
+  }
   let user = new User({
     email: data.email,
     password: data.password,
     type: data.type,
   });
 
-  user
-    .save()
-    .then(() => {
+  try {
+    await user.save();
       const userDetails =
         user.type == "recruiter"
           ? new Recruiter({
@@ -51,31 +63,17 @@ router.post("/signup", (req, res) => {
               profile: data.profile,
             });
 
-      userDetails
-        .save()
-        .then(() => {
-          // Token
-          const token = jwt.sign({ _id: user._id }, authKeys.jwtSecretKey);
-          res.json({
-            token: token,
-            type: user.type,
-          });
-        })
-        .catch((err) => {
-          user
-            .delete()
-            .then(() => {
-              res.status(400).json(err);
-            })
-            .catch((err) => {
-              res.json({ error: err });
-            });
-          err;
-        });
-    })
-    .catch((err) => {
-      res.status(400).json(err);
-    });
+    try {
+      await userDetails.save();
+    } catch (error) {
+      await User.deleteOne({ _id: user._id });
+      throw error;
+    }
+    return res.status(201).json({ token: createToken(user), type: user.type });
+  } catch (error) {
+    if (error && error.code === 11000) return res.status(409).json({ message: "An account with this email already exists" });
+    return res.status(400).json({ message: error.message || "Unable to create account" });
+  }
 });
 
 router.post("/login", loginLimiter, (req, res, next) => {
@@ -91,7 +89,7 @@ router.post("/login", loginLimiter, (req, res, next) => {
         return;
       }
       // Token
-      const token = jwt.sign({ _id: user._id }, authKeys.jwtSecretKey);
+      const token = createToken(user);
       res.json({
         token: token,
         type: user.type,

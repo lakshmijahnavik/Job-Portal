@@ -56,6 +56,10 @@ let schema = new mongoose.Schema(
   { collation: { locale: "en" } }
 );
 
+schema.index({ jobId: 1, status: 1 });
+schema.index({ userId: 1, status: 1 });
+schema.index({ recruiterId: 1, jobId: 1, status: 1 });
+
 // schema.virtual("applicationUser", {
 //   ref: "JobApplicantInfo",
 //   localField: "userId",

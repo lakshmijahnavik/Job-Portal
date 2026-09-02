@@ -1,4 +1,4 @@
-export const server = "http://localhost:4444";
+export const server = (process.env.REACT_APP_API_URL || "http://localhost:4444").replace(/\/$/, "");
 
 const apiList = {
   login: `${server}/auth/login`,

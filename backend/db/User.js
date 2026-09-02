@@ -1,14 +1,15 @@
 const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
-require("mongoose-type-email");
 
 let schema = new mongoose.Schema(
   {
     email: {
-      type: mongoose.SchemaTypes.Email,
+      type: String,
       unique: true,
       lowercase: true,
       required: true,
+      trim: true,
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Email address is invalid"],
     },
     password: {
       type: String,
@@ -45,18 +46,7 @@ schema.pre("save", function (next) {
 schema.methods.login = function (password) {
   let user = this;
 
-  return new Promise((resolve, reject) => {
-    bcrypt.compare(password, user.password, (err, result) => {
-      if (err) {
-        reject(err);
-      }
-      if (result) {
-        resolve();
-      } else {
-        reject();
-      }
-    });
-  });
+  return bcrypt.compare(password, user.password);
 };
 
 module.exports = mongoose.model("UserAuth", schema);

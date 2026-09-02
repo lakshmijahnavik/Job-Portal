@@ -93,6 +93,16 @@ Requires a running local MongoDB instance (or update the connection string in `s
 ## Database
 MongoDB with the following collections: `users`, `recruiters`, `jobapplicants`, `jobs`, `applications`, `ratings`.
 
+## Render Deployment
+
+This repository includes a `render.yaml` Blueprint that creates a Node web service and React static site. It configures a health check, SPA rewrite, generated JWT secret, and a persistent disk for uploaded files.
+
+1. Push the repository and create a **Blueprint** in Render from it.
+2. Set backend `MONGODB_URI`. Set SMTP variables only when status emails are required.
+3. Deploy the backend, then set frontend `REACT_APP_API_URL` to its `https://…onrender.com` URL.
+4. Deploy the frontend, set backend `CLIENT_URL` to the frontend URL, and redeploy the backend.
+5. Allow the Render service in MongoDB Atlas network access. Persistent uploads require a Render plan that supports disks.
+
 
 ## Future Enhancements
 - Move MongoDB connection string to an environment variable

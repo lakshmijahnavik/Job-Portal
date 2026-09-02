@@ -3,9 +3,14 @@ const fs = require("fs");
 const path = require("path");
 
 const router = express.Router();
+const uploadsRoot = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, "..", "public"));
+
+const validFileName = (name, extensions) =>
+  typeof name === "string" && new RegExp(`^[0-9a-f-]{36}\\.(${extensions})$`, "i").test(name);
 
 router.get("/resume/:file", (req, res) => {
-  const address = path.join(__dirname, `../public/resume/${req.params.file}`);
+  if (!validFileName(req.params.file, "pdf")) return res.status(404).json({ message: "File not found" });
+  const address = path.join(uploadsRoot, "resume", req.params.file);
   fs.access(address, fs.F_OK, (err) => {
     if (err) {
       res.status(404).json({
@@ -13,12 +18,13 @@ router.get("/resume/:file", (req, res) => {
       });
       return;
     }
-    res.sendFile(address);
+    res.type("application/pdf").sendFile(address);
   });
 });
 
 router.get("/profile/:file", (req, res) => {
-  const address = path.join(__dirname, `../public/profile/${req.params.file}`);
+  if (!validFileName(req.params.file, "png|jpg")) return res.status(404).json({ message: "File not found" });
+  const address = path.join(uploadsRoot, "profile", req.params.file);
   fs.access(address, fs.F_OK, (err) => {
     if (err) {
       res.status(404).json({

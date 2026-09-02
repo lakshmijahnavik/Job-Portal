@@ -12,6 +12,9 @@ const matchScore = require("../lib/matchScore");
 const { sendMail } = require("../lib/mailer");
 
 const router = express.Router();
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const allowedJobSortFields = new Set(["title", "salary", "duration", "rating", "dateOfPosting", "deadline"]);
+const allowedApplicantSortFields = new Set(["dateOfApplication", "dateOfJoining", "jobApplicant.name", "jobApplicant.rating", "job.title"]);
 
 // To add new job
 router.post("/jobs", jwtAuth, (req, res) => {
@@ -73,7 +76,7 @@ router.get("/jobs", jwtAuth, (req, res) => {
     findParams = {
       ...findParams,
       title: {
-        $regex: new RegExp(req.query.q, "i"),
+        $regex: new RegExp(escapeRegex(req.query.q), "i"),
       },
     };
   }
@@ -167,8 +170,7 @@ router.get("/jobs", jwtAuth, (req, res) => {
     }
   }
 
-  console.log(findParams);
-  console.log(sortParams);
+  sortParams = Object.fromEntries(Object.entries(sortParams).filter(([field]) => allowedJobSortFields.has(field)));
 
   // Job.find(findParams).collation({ locale: "en" }).sort(sortParams);
   // .skip(skip)
@@ -204,8 +206,6 @@ router.get("/jobs", jwtAuth, (req, res) => {
       },
     ];
   }
-
-  console.log(arr);
 
   Job.aggregate(arr)
     .then(async (posts) => {
@@ -720,6 +720,12 @@ router.put("/applications/:id", jwtAuth, (req, res) => {
   const user = req.user;
   const id = req.params.id;
   const status = req.body.status;
+  const recruiterTransitions = {
+    shortlisted: ["applied"],
+    rejected: ["applied", "shortlisted"],
+    accepted: ["applied", "shortlisted"],
+    finished: ["accepted"],
+  };
 
   // "applied", // when a applicant is applied
   // "shortlisted", // when a applicant is shortlisted
@@ -730,6 +736,9 @@ router.put("/applications/:id", jwtAuth, (req, res) => {
   // "finished", // when job is over
 
   if (user.type === "recruiter") {
+    if (!recruiterTransitions[status]) {
+      return res.status(400).json({ message: "Invalid application status transition" });
+    }
     if (status === "accepted") {
       // get job id from application
       // get job info for maxPositions count
@@ -739,6 +748,7 @@ router.put("/applications/:id", jwtAuth, (req, res) => {
       Application.findOne({
         _id: id,
         recruiterId: user._id,
+        status: { $in: recruiterTransitions.accepted },
       })
         .then(async (application) => {
           if (application === null) {
@@ -847,7 +857,7 @@ router.put("/applications/:id", jwtAuth, (req, res) => {
           _id: id,
           recruiterId: user._id,
           status: {
-            $nin: ["rejected", "deleted", "cancelled"],
+            $in: recruiterTransitions[status],
           },
         },
         {
@@ -855,7 +865,7 @@ router.put("/applications/:id", jwtAuth, (req, res) => {
             status: status,
           },
         },
-        { new: true }
+        { new: true, runValidators: true }
       )
         .then(async (application) => {
           if (application === null) {
@@ -881,12 +891,11 @@ router.put("/applications/:id", jwtAuth, (req, res) => {
     }
   } else {
     if (status === "cancelled") {
-      console.log(id);
-      console.log(user._id);
       Application.findOneAndUpdate(
         {
           _id: id,
           userId: user._id,
+          status: { $in: ["applied", "shortlisted"] },
         },
         {
           $set: {
@@ -895,7 +904,7 @@ router.put("/applications/:id", jwtAuth, (req, res) => {
         }
       )
         .then((tmp) => {
-          console.log(tmp);
+          if (!tmp) return res.status(404).json({ message: "Application cannot be cancelled" });
           res.json({
             message: `Application ${status} successfully`,
           });
@@ -1095,6 +1104,8 @@ router.get("/applicants", jwtAuth, (req, res) => {
         };
       }
     }
+
+    sortParams = Object.fromEntries(Object.entries(sortParams).filter(([field]) => allowedApplicantSortFields.has(field)));
 
     Application.aggregate([
       {
